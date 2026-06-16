@@ -1,15 +1,12 @@
 # XSGASStudy
 
-基于 **Unreal Engine 5** 与 **Gameplay Ability System（GAS）** 构建的第三人称动作 RPG 学习型工程。项目以 C++ 实现核心战斗框架，并预留大量蓝图扩展点（`BlueprintImplementableEvent` / `EditDefaultsOnly` / `DataAsset`），覆盖了 GAS 的属性系统、技能系统、伤害计算、减益（Debuff）、升级成长、技能槽装备、UI 数据绑定与敌人 AI 等完整链路。
-
-> 模块前缀 `XS`，模块 API 宏 `XSGASSTUDY_API`。代码注释中英混排，属性/标签命名为 GAS 惯用风格。
+基于 **Unreal Engine 5** 与 **Gameplay Ability System（GAS）** 构建的第三人称动作 RPG 学习型工程。项目以 C++ 实现核心战斗框架，覆盖了 GAS 的网络复制、属性系统、技能系统、伤害计算、减益（Debuff）、升级成长、技能槽装备、UI 数据绑定与敌人 AI, 等完整链路。
 
 ---
 
 ## 目录
 
 - [技术栈与依赖](#技术栈与依赖)
-- [构建与运行](#构建与运行)
 - [整体架构](#整体架构)
 - [目录结构](#目录结构)
 - [核心系统详解](#核心系统详解)
@@ -35,26 +32,10 @@
 - **语言**：C++（主）+ 蓝图（扩展/配置）
 - **模块依赖**（见 [`XSGASStudy.Build.cs`](XSGASStudy/XSGASStudy.Build.cs)）：
 
-| 类别 | 模块 |
-|------|------|
-| Public | `Core`、`CoreUObject`、`Engine`、`InputCore`、`EnhancedInput`、`GameplayTags`、`GameplayTasks`、`AIModule`、`NavigationSystem`、`Slate`、`UMG` |
-| Private | `GameplayAbilities`、`Niagara` |
-
-构建目标：
-- [`XSGASStudy.Target.cs`](XSGASStudy.Target.cs) — 游戏运行目标
-- [`XSGASStudyEditor.Target.cs`](XSGASStudyEditor.Target.cs) — 编辑器目标
-
----
-
-## 构建与运行
-
-> 本仓库包含 `Source` 下的 C++ 代码、`.Target.cs`，以及 `Content/` 下的蓝图资产（技能/效果蓝图、DataAsset、CurveTable、输入配置、UI Widget、行为树、GameplayCue、材质等）。**未包含** `.uproject` 与插件配置，要实际运行需将其放入一个启用了 **GameplayAbilities / EnhancedInput / Niagara / AIModule** 插件的 UE5 工程中。
-
-1. 将 `XSGASStudy` 源码目录置于 UE5 工程的 `Source/` 下，将 `Content/` 合并进工程的 `Content/`。
-2. 在 `.uproject` 中启用插件：`GameplayAbilities`、`EnhancedInput`、`Niagara`、`AIModule`。
-3. 右键 `.uproject` → **Generate Visual Studio project files**。
-4. 使用 Visual Studio 编译 `Development Editor | Win64`，或直接双击 `.uproject` 由引擎触发编译。
-5. C++ 类与 `Content/` 蓝图子类、DataAsset、CurveTable 已配套提供（属性 GE、职业信息、技能、升级曲线、输入、UI 等），核对引用无误后即可运行。
+| 类别      | 模块                                                                                                                                   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Public  | `Core`、`CoreUObject`、`Engine`、`InputCore`、`EnhancedInput`、`GameplayTags`、`GameplayTasks`、`AIModule`、`NavigationSystem`、`Slate`、`UMG` |
+| Private | `GameplayAbilities`、`Niagara`                                                                                                        |
 
 ---
 
@@ -67,6 +48,8 @@ GAS 的核心载体（ASC + AttributeSet）的归属遵循标准做法：
 - 二者统一继承自 [`AXSCharacterBase`](XSGASStudy/Character/Core/XSCharacterBase.h)，并实现 `IAbilitySystemInterface` 与 `ICombatInterface`。
 
 UI 采用 **MVC 风格的 WidgetController 模式**：C++ 负责监听属性/标签变化并通过动态多播委托广播，UMG 蓝图只负责呈现。
+
+> 📐 完整的分层关系图、类继承图、伤害结算时序图、网络复制图、行为树与 GameplayCue 表现链等，见 **[ARCHITECTURE.md](ARCHITECTURE.md)**。
 
 ---
 
@@ -163,8 +146,6 @@ Content/Blueprint/
                                EffectMessage、Button、Titlebar
 ```
 
-> 命名说明：技能菜单相关资产目录沿用项目既有拼写 `SillMenu`（即 Skill Menu）；血/蓝量 UI 采用球形 `WBP_GlassBall`（而非进度条）。
-
 ---
 
 ## 核心系统详解
@@ -175,15 +156,16 @@ Content/Blueprint/
 
 使用 `ATTRIBUTE_ACCESSORS` 宏批量生成属性的 Getter/Setter/Initter，并全部以 `ReplicatedUsing = OnRep_xxx` 复制。属性分四类：
 
-| 分类 | 属性 |
-|------|------|
-| **主属性 Primary** | 力量 Strength、智力 Intelligence、韧性 Resilience、精力 Vigor |
-| **次级属性 Secondary** | 护甲 Armor、护甲穿透 ArmorPenetration、格挡几率 BlockChance、暴击几率/伤害/抗性 CriticalHit*、生命/法力回复 *Regeneration、最大生命 MaxHealth、最大法力 MaxMana |
-| **关键属性 Vital** | 当前生命 Health、当前法力 Mana |
-| **抗性 Resistance** | 火 Fire、雷 Lightning、奥术 Arcane、物理 Physical |
-| **元属性 Meta** | IncomingDamage（入站伤害）、IncomingXP（入站经验）、AttributePoints（属性点） |
+| 分类                 | 属性                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| **主属性 Primary**    | 力量 Strength、智力 Intelligence、韧性 Resilience、精力 Vigor                                                                      |
+| **次级属性 Secondary** | 护甲 Armor、护甲穿透 ArmorPenetration、格挡几率 BlockChance、暴击几率/伤害/抗性 CriticalHit、生命/法力回复 Regeneration、最大生命 MaxHealth、最大法力 MaxMana |
+| **关键属性 Vital**     | 当前生命 Health、当前法力 Mana                                                                                                   |
+| **抗性 Resistance**  | 火 Fire、雷 Lightning、物理 Physical                                                                                          |
+| **元属性 Meta**       | IncomingDamage（入站伤害）、IncomingXP（入站经验）、AttributePoints（属性点）                                                              |
 
 关键逻辑：
+
 - `PreAttributeChange` — 对 Health/Mana 做 0~Max 的边界钳制。
 - `PostGameplayEffectExecute` — 通过 `SetEffectProperties` 收集 Source/Target 的 ASC、Avatar、Controller、Character 至 `FEffectProperties`，再分发到：
   - `HandleIncomingDamage` — 结算入站伤害、扣血、判定死亡、触发 HitReact、广播伤害飘字、触发 Debuff、发送 XP 事件。
@@ -206,6 +188,7 @@ Content/Blueprint/
 - **玩家阻断**：`Player.Block.*`（阻断输入/光标追踪等）
 
 两个重要映射表：
+
 - `DamageTypesToResistances` — 伤害类型 → 对应抗性属性。
 - `DamageTypesToDebuffs` — 伤害类型 → 对应减益。
 
@@ -232,6 +215,7 @@ Content/Blueprint/
 - `XSBeamSpell` — 光束/链式闪电类技能（配合 `GetLiveEnemiesWithinRadius` / `GetClosestTargets` 做链式目标选取）。
 
 配套 AbilityTask：
+
 - `AbilityTask_TargetDataUnderMouse` — 拾取鼠标下的目标点/目标（生成并复制 TargetData）。
 - `AbilityTask_RotateToTargetData` — 朝目标方向旋转角色。
 - `AsyncAction_WaitCooldownChange` — 蓝图异步节点，监听冷却标签变化以驱动 UI 冷却转圈。
@@ -242,11 +226,12 @@ Content/Blueprint/
 
 自定义 `UGameplayEffectExecutionCalculation`，捕获属性如下（来源 Source / 目标 Target）：
 
-| 捕获自 Source | 捕获自 Target |
-|---------------|---------------|
+| 捕获自 Source                                           | 捕获自 Target                                                                        |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
 | ArmorPenetration、CriticalHitChance、CriticalHitDamage | Armor、BlockChance、CriticalHitResistance、Fire/Lightning/Arcane/Physical Resistance |
 
 结算流程（典型）：
+
 1. 按伤害类型（GameplayTag）累加 SetByCaller 的各类型伤害。
 2. 依 `DamageTypesToResistances` 应用对应抗性减免。
 3. **格挡**：按 `BlockChance` 概率判定，命中则伤害减半，并写入 Context（`SetIsBlockedHit`）。
@@ -256,6 +241,7 @@ Content/Blueprint/
 7. 最终值写入 Meta 属性 `IncomingDamage`，交由 `PostGameplayEffectExecute` 结算扣血。
 
 派生属性（次级属性依赖主属性）由 ModifierMagnitudeCalculation 计算：
+
 - [`MMC_MaxHealth`](XSGASStudy/ASC/ModMagCalc/MMC_MaxHealth.h) — 由 Vigor + 等级决定最大生命。
 - `MMC_MaxMana` — 由 Intelligence + 等级决定最大法力。
 
@@ -263,21 +249,21 @@ Content/Blueprint/
 
 ### 6. 数据驱动配置（DataAsset）
 
-| DataAsset | 作用 |
-|-----------|------|
-| [`XSCharacterClassInfo`](XSGASStudy/ASC/Data/XSCharacterClassInfo.h) | 按 `ECharacterClass`（Player / Cactus / Beholder / TurtleShell）配置默认主/次/关键属性 GE、起始技能、伤害系数曲线表、击杀经验奖励 |
-| [`LevelUpInfo`](XSGASStudy/ASC/Data/LevelUpInfo.h) | 等级曲线：每级所需经验 `LevelUpRequirement`、属性点 `AttributePointAward`、技能点 `SkillPointAward`；`FindLevelForXP` 反查等级 |
-| [`AbilityInfo`](XSGASStudy/ASC/Data/AbilityInfo.h) | 技能图标/标签/冷却标签/类型等元数据，供技能菜单 UI 使用 |
-| [`XSAttributesInfo`](XSGASStudy/ASC/Data/XSAttributesInfo.h) | 属性的展示信息（图标、名称、描述），供属性菜单 UI 使用 |
+| DataAsset                                                            | 作用                                                                                                     |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [`XSCharacterClassInfo`](XSGASStudy/ASC/Data/XSCharacterClassInfo.h) | 按 `ECharacterClass`（Player / Cactus / Beholder / TurtleShell）配置默认主/次/关键属性 GE、起始技能、伤害系数曲线表、击杀经验奖励       |
+| [`LevelUpInfo`](XSGASStudy/ASC/Data/LevelUpInfo.h)                   | 等级曲线：每级所需经验 `LevelUpRequirement`、属性点 `AttributePointAward`、技能点 `SkillPointAward`；`FindLevelForXP` 反查等级 |
+| [`AbilityInfo`](XSGASStudy/ASC/Data/AbilityInfo.h)                   | 技能图标/标签/冷却标签/类型等元数据，供技能菜单 UI 使用                                                                        |
+| [`XSAttributesInfo`](XSGASStudy/ASC/Data/XSAttributesInfo.h)         | 属性的展示信息（图标、名称、描述），供属性菜单 UI 使用                                                                          |
 
 配套 **CurveTable**（`Content/Blueprint/ASC/Data/`），把数值曲线从代码中剥离：
 
-| CurveTable | 作用 |
-|-----------|------|
-| `CT_Damage` | 各技能按等级的基础伤害曲线 |
-| `CT_Cost` | 各技能按等级的耗蓝曲线 |
+| CurveTable                         | 作用                             |
+| ---------------------------------- | ------------------------------ |
+| `CT_Damage`                        | 各技能按等级的基础伤害曲线                  |
+| `CT_Cost`                          | 各技能按等级的耗蓝曲线                    |
 | `CT_DamageCalculationCoefficients` | 护甲减伤的职业系数曲线（供 ExecCalc 护甲减伤计算） |
-| `CT_XP_Reward` | 击杀经验奖励曲线 |
+| `CT_XP_Reward`                     | 击杀经验奖励曲线                       |
 
 ### 7. 角色与 AI
 
@@ -292,6 +278,7 @@ Content/Blueprint/
 - `AXSCharacter`（玩家）：相机/移动相关，ASC 在 `PossessedBy`（服务器）与 `OnRep_PlayerState`（客户端）双端初始化。
 
 **行为树 AI（`Content/Blueprint/AI/`，纯蓝图实现）**：`BP_XSAIController` 运行 `BT_EnemyBehaviorTree`，黑板为 `BB_EnemyBlackboard`。
+
 - `BTS_FindNearestPlayer`（Service）：持续更新最近玩家为战斗目标。
 - `BTT_Task_GoAroundTarget`（Task）：朝目标绕行走位（拉开站位 / 绕后）。
 - `BTT_Task_Attack`（Task）：进入攻击范围后激活 `GA_XSMeleeAttack` 近战技能。
@@ -301,6 +288,7 @@ Content/Blueprint/
 ### 8. 输入系统
 
 基于 **Enhanced Input** + **GameplayTag 标签化**：
+
 - [`XSInputConfig`](XSGASStudy/Input/XSInputConfig.h)：`InputAction` ↔ `InputTag` 的映射表。
 - [`XSEnhancedInputComponent`](XSGASStudy/Input/XSEnhancedInputComponent.h)：模板方法 `BindAbilityActions`，把每个带标签的输入统一绑定到 Pressed/Released/Held 回调。
 - [`AXSPlayerController`](XSGASStudy/Player/XSPlayerController.h)：
@@ -326,6 +314,7 @@ UI 与逻辑解耦：Controller 用动态多播委托把数据推给 UMG 蓝图�
 ### 10. 函数库与全局单例
 
 [`XSGASFunctionLibrary`](XSGASStudy/XSGASFunctionLibrary.h) 提供大量蓝图可调用静态函数：
+
 - **WidgetController 获取**：`GetXSOverLayWidgetController` 等。
 - **职业默认值**：`InitializeDefaultAttributes`、`GiveStartupAbilities`、`GetCharacterClassInfo`、`GetXPRewardForClassAndLevel`。
 - **GE Context 读写**：`IsBlockedHit / IsCriticalHit / IsSuccessfulDebuff / GetDamageType / GetDebuff*` 及对应 Setter。
@@ -376,16 +365,3 @@ UI 与逻辑解耦：Controller 用动态多播委托把数据推给 UMG 蓝图�
 ```
 
 ---
-
-## 命名与约定
-
-- 类、资产前缀统一为 `XS`；模块导出宏 `XSGASSTUDY_API`。
-- GameplayTag 采用层级命名：`Category.SubCategory.Name`（如 `Attributes.Secondary.Armor`）。
-- 属性以 `FGameplayAttributeData` + `ATTRIBUTE_ACCESSORS` 宏定义，全部 `ReplicatedUsing`。
-- 服务端权威：加点、消费技能点、装备技能均走 `Server` RPC，再经 `Client` RPC / `OnRep` 回传客户端。
-- UI 数据走 WidgetController 动态多播委托，蓝图层不直接访问 GAS。
-- 角色能力、属性 GE、职业信息、升级曲线、技能信息均**数据驱动**，通过 `DataAsset` / `CurveTable` 在编辑器配置。
-
----
-
-*本 README 基于源码静态分析整理，描述的是 C++ 层的设计与职责；具体数值（属性初值、伤害系数、等级曲线等）由编辑器中的蓝图子类与 DataAsset 配置决定。*
