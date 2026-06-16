@@ -4,7 +4,7 @@
 
 ---
 
-视频讲解：[FlowUs 息流｜一站式知识创作与发布平台](https://flowus.cn/13027ea8-bb04-4285-8003-9c8e80dcda9d)
+视频讲解：(https://flowus.cn/13027ea8-bb04-4285-8003-9c8e80dcda9d)
 
 ---
 
