@@ -1,0 +1,3 @@
+#include "XSGASLog.h"
+
+DEFINE_LOG_CATEGORY(LogXSGAS);
